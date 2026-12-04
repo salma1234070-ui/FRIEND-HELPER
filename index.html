@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0f1420">
+<title>Friend Helper</title>
+<style>
+:root{--bg:#0f1420;--panel:#171e2e;--panel2:#1f2739;--text:#e8ecf4;--muted:#8a94a8;--accent:#5b8cff;--danger:#ff5b6e;--ok:#3ecf8e;--border:#2a3349}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:#fff}
+button.ghost{background:var(--panel2);color:var(--text)}
+button.danger{background:var(--danger);color:#fff}
+input,textarea,select{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px}
+.hidden{display:none!important}
+#auth{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);z-index:50}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:20px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0;text-align:center}
+.row{display:flex;gap:8px;align-items:center}
+.muted{color:var(--muted);font-size:13px}
+.err{color:var(--danger);font-size:14px;min-height:18px}
+.ok{color:var(--ok);font-size:14px;min-height:18px}
+label{font-size:13px;color:var(--muted);display:block;margin-top:6px}
+header{position:fixed;top:0;left:0;right:0;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--border);z-index:10}
+header .title{font-weight:700}
+.icon{background:var(--panel2);color:var(--text);padding:8px 10px;position:relative}
+.badge{position:absolute;top:-4px;left:-4px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px}
+#side{position:fixed;top:56px;bottom:0;right:0;width:290px;max-width:85vw;background:var(--panel);border-left:1px solid var(--border);transform:translateX(100%);transition:transform .25s;overflow-y:auto;padding:12px;z-index:9}
+#side.open{transform:none}
+.sec{margin:14px 0 6px;font-size:13px;color:var(--muted)}
+.item{background:var(--panel2);border-radius:10px;padding:8px 10px;margin:6px 0;display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;cursor:pointer}
+.item span{flex:1;overflow-wrap:anywhere}
+.item.done span{text-decoration:line-through;color:var(--muted)}
+.item.unread{border:1px solid var(--accent)}
+.item button{padding:4px 8px;font-size:12px}
+#main{position:fixed;top:56px;bottom:72px;left:0;right:0;overflow-y:auto;padding:14px}
+#chat{display:flex;flex-direction:column}
+.msg{max-width:85%;padding:10px 12px;border-radius:14px;margin:6px 0;white-space:pre-wrap;line-height:1.7;word-wrap:break-word}
+.msg.user{align-self:flex-start;background:var(--accent);color:#fff}
+.msg.bot{align-self:flex-end;background:var(--panel2)}
+#bar{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px;background:var(--panel);border-top:1px solid var(--border)}
+#bar textarea{resize:none;height:48px}
+#toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--accent);padding:10px 16px;border-radius:12px;z-index:60;max-width:90vw;display:none}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:40}
+#modal .card{max-height:90vh;overflow-y:auto}
+</style>
+</head>
+<body>
+
+<div id="auth">
+  <div class="card">
+    <h2>🌙 Friend Helper</h2>
+    <input id="email" type="email" placeholder="البريد الإلكتروني" autocomplete="email">
+    <input id="pass" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+    <label class="row"><input type="checkbox" id="remember" checked style="width:auto"> تذكّرني على هذا الجهاز</label>
+    <div class="err" id="authErr"></div>
+    <div class="ok" id="authOk"></div>
+    <div class="row">
+      <button id="loginBtn" style="flex:1">دخول</button>
+      <button id="regBtn" class="ghost" style="flex:1">حساب جديد</button>
+    </div>
+    <button id="forgotBtn" class="ghost">نسيت كلمة المرور</button>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="row"><button class="icon" id="menuBtn">☰</button><span class="title">Friend Helper</span></div>
+    <div class="row">
+      <button class="icon" id="inboxBtn">📥<span class="badge hidden" id="unread">0</span></button>
+      <button class="icon" id="setBtn">⚙️</button>
+    </div>
+  </header>
+
+  <aside id="side">
+    <button id="newChat" style="width:100%">➕ محادثة جديدة</button>
+    <div class="sec">📋 المهام</div>
+    <div id="tasks"></div>
+    <div class="sec">💬 المحادثات</div>
+    <div id="convs"></div>
+    <div class="sec">📥 الوارد</div>
+    <div id="inboxList"></div>
+    <button id="logoutBtn" class="ghost" style="width:100%;margin-top:14px">تسجيل خروج</button>
+  </aside>
+
+  <div id="main"><div id="chat"></div></div>
+
+  <div id="bar">
+    <textarea id="input" placeholder="اكتب مهمة أو سؤال..."></textarea>
+    <button id="sendBtn">إرسال</button>
+  </div>
+</div>
+
+<div id="modal" class="hidden">
+  <div class="card">
+    <h2>⚙️ الإعدادات</h2>
+    <label>مزود الذكاء الاصطناعي</label>
+    <select id="provider">
+      <option value="gemini">Gemini</option>
+      <option value="groq">Groq</option>
+      <option value="openrouter">OpenRouter</option>
+      <option value="openai">OpenAI</option>
+      <option value="custom">مخصص</option>
+    </select>
+    <label>المفتاح (API Key)</label>
+    <input id="key" type="password" autocomplete="off">
+    <label>الرابط (URL)</label>
+    <input id="url">
+    <label>الموديل</label>
+    <input id="model">
+    <label>ملخص الصباح</label>
+    <input id="mor" type="time">
+    <label>ملخص المساء</label>
+    <input id="eve" type="time">
+    <div class="row">
+      <button id="saveSet" style="flex:1">حفظ</button>
+      <button id="closeSet" class="ghost" style="flex:1">إغلاق</button>
+    </div>
+    <div class="muted">المفتاح محفوظ في حسابك في السحابة فقط.</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  sendPasswordResetEmail, signOut, onAuthStateChanged,
+  setPersistence, browserLocalPersistence, browserSessionPersistence
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBwdWTvS4nqe4tm4DIVab5GUtXLPHLjbUs",
+  authDomain: "friend-s-helper.firebaseapp.com",
+  projectId: "friend-s-helper",
+  storageBucket: "friend-s-helper.firebasestorage.app",
+  messagingSenderId: "329870980656",
+  appId: "1:329870980656:web:1bdb8067089963f5fcdff5",
+  measurementId: "G-5R4PK29PVH"
+};
+const fbApp = initializeApp(firebaseConfig);
+const auth = getAuth(fbApp);
+const db = getFirestore(fbApp);
+
+const $ = id => document.getElementById(id);
+const PROV = {
+  gemini:{url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model:"gemini-3.5-flash-lite"},
+  groq:{url:"https://api.groq.com/openai/v1/chat/completions", model:"llama-3.3-70b-versatile"},
+  openrouter:{url:"https://openrouter.ai/api/v1/chat/completions", model:"openai/gpt-4o-mini"},
+  openai:{url:"https://api.openai.com/v1/chat/completions", model:"gpt-4o-mini"},
+  custom:{url:"", model:""}
+};
+const ERR = {
+  'auth/invalid-email':'الإيميل غير صحيح',
+  'auth/missing-email':'اكتب الإيميل',
+  'auth/email-already-in-use':'هذا الإيميل مسجل قبل، سجّل دخول',
+  'auth/weak-password':'كلمة المرور ضعيفة، لازم 6 أحرف أو أكثر',
+  'auth/invalid-credential':'الإيميل أو كلمة المرور غلط',
+  'auth/wrong-password':'كلمة المرور غلط',
+  'auth/user-not-found':'ما فيه حساب بهذا الإيميل',
+  'auth/too-many-requests':'محاولات كثيرة، انتظر شوي',
+  'auth/network-request-failed':'مشكلة في الشبكة',
+  'auth/operation-not-allowed':'تسجيل الإيميل مو مفعّل في Firebase',
+  'auth/unauthorized-domain':'الدومين مو مضاف في Firebase (Authorized domains)'
+};
+
+let user = null, DB = null, saveTimer = null, curConv = null, timersStarted = false;
+
+function emptyDB(){
+  return {
+    tasks:[], convs:[], inbox:[],
+    sched:{morning:"", evening:""},
+    last:{morning:"", evening:""},
+    cfg:{provider:"gemini", key:"", url:PROV.gemini.url, model:PROV.gemini.model}
+  };
+}
+function todayStr(){ return new Date().toLocaleDateString('en-CA'); }
+function hhmm(d){ return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function uid(){ return Math.random().toString(36).slice(2)+Date.now().toString(36); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtDue(x){ return new Date(x).toLocaleString('ar-SA',{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'}); }
+function toast(msg){
+  const t=$('toast'); t.textContent=msg; t.style.display='block';
+  clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',4000);
+}
+function beep(){
+  try{
+    const C=window.AudioContext||window.webkitAudioContext; const c=new C();
+    const o=c.createOscillator(); o.connect(c.destination); o.frequency.value=880;
+    o.start(); o.stop(c.currentTime+0.4);
+  }catch(e){}
+}
+function notify(title, body){
+  if('Notification' in window && Notification.permission==='granted'){
+    try{ new Notification(title,{body}); }catch(e){}
+  }
+}
+function closeSide(){ $('side').classList.remove('open'); }
+
+/* ---------- Storage ---------- */
+function cacheKey(){ return 'nb_cache_'+user.uid; }
+function scheduleSave(){
+  localStorage.setItem(cacheKey(), JSON.stringify(DB));
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(pushCloud, 800);
+}
+async function pushCloud(){
+  if(!user || !DB) return;
+  const s=JSON.stringify(DB);
+  if(s.length>900000){ toast('⚠️ البيانات كبيرة، احذف محادثات قديمة'); return; }
+  try{ await setDoc(doc(db,'users',user.uid),{data:s, updated:serverTimestamp()}); }
+  catch(e){ console.error(e); }
+}
+window.addEventListener('pagehide', ()=>{ if(saveTimer){ clearTimeout(saveTimer); pushCloud(); } });
+
+async function loadCloud(){
+  const cache=localStorage.getItem(cacheKey());
+  try{
+    const snap=await getDoc(doc(db,'users',user.uid));
+    if(snap.exists() && snap.data().data){
+      DB={...emptyDB(), ...JSON.parse(snap.data().data)};
+    } else {
+      DB = cache ? {...emptyDB(), ...JSON.parse(cache)} : emptyDB();
+    }
+  }catch(e){
+    console.error(e);
+    DB = cache ? {...emptyDB(), ...JSON.parse(cache)} : emptyDB();
+    toast('تعذّر الاتصال بالسحابة، تعمل من النسخة المحلية');
+  }
+  DB.cfg={...emptyDB().cfg, ...DB.cfg};
+  DB.sched={...emptyDB().sched, ...DB.sched};
+  DB.last={...emptyDB().last, ...DB.last};
+}
+
+/* ---------- Auth ---------- */
+onAuthStateChanged(auth, async u=>{
+  user=u;
+  if(u){
+    $('auth').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    await loadCloud();
+    initApp();
+  } else {
+    $('app').classList.add('hidden');
+    $('auth').classList.remove('hidden');
+  }
+});
+
+async function doAuth(mode){
+  const email=$('email').value.trim(), pass=$('pass').value;
+  $('authErr').textContent=''; $('authOk').textContent='';
+  if(!email || !pass){ $('authErr').textContent='اكتب الإيميل وكلمة المرور'; return; }
+  try{
+    await setPersistence(auth, $('remember').checked ? browserLocalPersistence : browserSessionPersistence);
+    if(mode==='reg') await createUserWithEmailAndPassword(auth,email,pass);
+    else await signInWithEmailAndPassword(auth,email,pass);
+  }catch(e){
+    $('authErr').textContent = ERR[e.code] || ('خطأ: '+e.code);
+  }
+}
+async function forgot(){
+  const email=$('email').value.trim();
+  $('authErr').textContent=''; $('authOk').textContent='';
+  if(!email){ $('authErr').textContent='اكتب إيميلك أول'; return; }
+  try{
+    await sendPasswordResetEmail(auth,email);
+    $('authOk').textContent='تم إرسال رابط استعادة كلمة المرور لإيميلك';
+  }catch(e){
+    $('authErr').textContent = ERR[e.code] || ('خطأ: '+e.code);
+  }
+}
+
+/* ---------- App state ---------- */
+function conv(){ return DB.convs.find(c=>c.id===curConv); }
+
+function addGreeting(){
+  const c=conv(); if(!c) return;
+  const name=(user.email||'').split('@')[0];
+  c.msgs.push({role:'bot', text:`هلا ${name} 👋 أنا Friend Helper. اكتب مهمة تبي أذكّرك فيها، أو اسألني أي شي.`, t:Date.now()});
+}
+
+function newConv(){
+  const last=DB.convs[0];
+  if(last && last.msgs.length===0){ curConv=last.id; return; }
+  const c={id:uid(), title:'محادثة جديدة', msgs:[], t:Date.now()};
+  DB.convs.unshift(c);
+  DB.convs=DB.convs.slice(0,60);
+  curConv=c.id;
+  addGreeting();
+  scheduleSave();
+}
+
+function addMsg(role, text){
+  const c=conv(); if(!c) return;
+  c.msgs.push({role, text, t:Date.now()});
+  if(c.msgs.length>150) c.msgs=c.msgs.slice(-150);
+  if(role==='user' && c.title==='محادثة جديدة') c.title=text.slice(0,30);
+  scheduleSave(); renderChat(); renderConvs();
+}
+
+function addInbox(text){
+  DB.inbox.unshift({id:uid(), text, t:Date.now(), read:false});
+  DB.inbox=DB.inbox.slice(0,100);
+  scheduleSave(); renderInbox();
+}
+
+function addTask(title, due){
+  DB.tasks.unshift({id:uid(), title, due: due ? due.toISOString() : null, done:false, alerted:false});
+  scheduleSave(); renderTasks();
+}
+
+/* ---------- Parsing ---------- */
+function parseTask(text){
+  const now=new Date();
+  const trig=/ذكّرني|ذكرني|تذكّر|تذكير|لا تنساني|لا تنسى|أضف مهمة|ضيف مهمة|مهمة/.test(text);
+  let due=null, m, mins=0;
+
+  if(/بعد\s+ساعتين/.test(text)) mins=120;
+  else if(/بعد\s+ساعة(\s|$)/.test(text)) mins=60;
+  else {
+    m=text.match(/بعد\s+(\d+)\s*(دقيقة|دقايق|دقائق|ساعة|ساعات)/);
+    if(m) mins = /ساعة|ساعات/.test(m[2]) ? (+m[1])*60 : +m[1];
+  }
+
+  if(mins){
+    due=new Date(now.getTime()+mins*60000);
+  } else {
+    m=text.match(/(?:الساعة\s*)?(\d{1,2})(?::(\d{2}))?\s*(صباحا|صباحاً|الصبح|مساء|مساءً|المغرب|بالليل|الليل)?/);
+    const hasTimeWord=/الساعة|:|صباح|مساء|الليل|المغرب|الصبح/.test(text);
+    if(m && hasTimeWord){
+      let h=+m[1]; const mi=+(m[2]||0); const per=m[3]||'';
+      if(/مساء|المغرب|الليل/.test(per) && h<12) h+=12;
+      if(/صباح|الصبح/.test(per) && h===12) h=0;
+      due=new Date(now); due.setHours(h,mi,0,0);
+      if(!per && due<=now){
+        if(h<12){
+          const d2=new Date(due); d2.setHours(h+12);
+          if(d2>now) due=d2; else due.setDate(due.getDate()+1);
+        } else {
+          due.setDate(due.getDate()+1);
+        }
+      }
+      if(/بكرا|بكرة|غدا|غداً/.test(text)) due.setDate(due.getDate()+1);
+    }
+  }
+
+  if(!trig && !due) return null;
+
+  let title=text.replace(/ذكّرني|ذكرني|تذكّر|تذكير|لا تنساني|لا تنسى|أضف مهمة|ضيف مهمة|مهمة|بعد\s+ساعتين|بعد\s+ساعة|بعد\s+\d+\s*(دقيقة|دقايق|دقائق|ساعة|ساعات)|الساعة|بكرا|بكرة|غدا|غداً|صباحاً|صباحا|مساءً|مساء|الصبح|المغرب|بالليل|الليل|\d{1,2}(:\d{2})?/g,'')
+    .replace(/\s+/g,' ').replace(/^[\s,،.:\-]+|[\s,،.:\-]+$/g,'').trim();
+  return {title: title || text, due};
+}
+
+/* ---------- AI ---------- */
+async function askAI(q, hist){
+  const c=DB.cfg;
+  if(!c.key) throw new Error('ما ضبطت المفتاح. افتح ⚙️ الإعدادات وحطه.');
+  const sys='أنت "Friend Helper"، مساعد ذكي ودود. جاوب بالعربي إلا إذا السؤال بلغة ثانية، وكن واضح ومختصر.';
+  const messages=[{role:'system', content:sys},
+    ...hist.filter(m=>!m.text.startsWith('⏳')).map(m=>({role:m.role==='user'?'user':'assistant', content:m.text})),
+    {role:'user', content:q}];
+  const r=await fetch(c.url,{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},
+    body:JSON.stringify({model:c.model, messages})
+  });
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){
+    const em=j.error && (j.error.message || j.error);
+    throw new Error(String(em || ('HTTP '+r.status)));
+  }
+  const out=j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if(!out) throw new Error('رد فاضي من المزود');
+  return out;
+}
+
+async function send(){
+  const text=$('input').value.trim();
+  if(!text) return;
+  $('input').value='';
+  addMsg('user', text);
+  if('Notification' in window && Notification.permission==='default'){
+    Notification.requestPermission().catch(()=>{});
+  }
+
+  if(!/[?؟]\s*$/.test(text)){
+    const p=parseTask(text);
+    if(p){
+      addTask(p.title, p.due);
+      addMsg('bot', p.due
+        ? `تمام ✅ سجلت المهمة: "${p.title}"\n⏰ الموعد: ${fmtDue(p.due)}`
+        : `تمام ✅ سجلت المهمة: "${p.title}" (بدون وقت)`);
+      return;
+    }
+  }
+
+  const c=conv();
+  const ph={role:'bot', text:'⏳ أفكر...', t:Date.now()};
+  c.msgs.push(ph); renderChat();
+  const hist=c.msgs.slice(-12,-2);
+  try{ ph.text=await askAI(text, hist); }
+  catch(e){ ph.text='⚠️ '+e.message; }
+  scheduleSave(); renderChat(); renderConvs();
+}
+
+/* ---------- Render ---------- */
+function renderChat(){
+  const c=conv();
+  $('chat').innerHTML = c ? c.msgs.map(m=>`<div class="msg ${m.role==='user'?'user':'bot'}">${esc(m.text)}</div>`).join('') : '';
+  $('main').scrollTop=$('main').scrollHeight;
+}
+function renderTasks(){
+  $('tasks').innerHTML = DB.tasks.length
+    ? DB.tasks.map(t=>`<div class="item ${t.done?'done':''}"><span>${esc(t.title)}${t.due?'<br><small class="muted">'+fmtDue(t.due)+'</small>':''}</span><button class="ghost" data-act="done" data-id="${t.id}">${t.done?'↩️':'✅'}</button><button class="danger" data-act="del" data-id="${t.id}">🗑️</button></div>`).join('')
+    : '<div class="muted">ما فيه مهام</div>';
+}
+function renderConvs(){
+  $('convs').innerHTML = DB.convs.length
+    ? DB.convs.map(c=>`<div class="item ${c.id===curConv?'unread':''}" data-conv="${c.id}"><span>${esc(c.title)}</span></div>`).join('')
+    : '<div class="muted">لا توجد محادثات</div>';
+}
+function renderInbox(){
+  const unread=DB.inbox.filter(x=>!x.read).length;
+  $('unread').textContent=unread;
+  $('unread').classList.toggle('hidden', !unread);
+  $('inboxList').innerHTML = DB.inbox.length
+    ? DB.inbox.slice(0,30).map(x=>`<div class="item ${x.read?'':'unread'}" data-inbox="${x.id}"><span>${esc(x.text).replace(/\n/g,'<br>')}<br><small class="muted">${new Date(x.t).toLocaleString('ar-SA',{hour:'2-digit',minute:'2-digit'})}</small></span></div>`).join('')
+    : '<div class="muted">الوارد فاضي</div>';
+}
+function renderAll(){ renderChat(); renderConvs(); renderTasks(); renderInbox(); }
+
+function on(el, fn){
+  el.addEventListener('click', e=>{
+    const t=e.target.closest('[data-act],[data-conv],[data-inbox]');
+    if(t) fn(t);
+  });
+}
+
+/* ---------- Reminders & summaries ---------- */
+function checkTasks(){
+  if(!DB) return;
+  const now=Date.now(); let ch=false;
+  DB.tasks.forEach(t=>{
+    if(!t.done && !t.alerted && t.due && new Date(t.due).getTime()<=now){
+      t.alerted=true; ch=true;
+      beep(); toast('⏰ '+t.title);
+      notify('Friend Helper ⏰', t.title);
+      addInbox('⏰ حان وقت: '+t.title);
+    }
+  });
+  if(ch){ scheduleSave(); renderTasks(); }
+}
+function summary(head){
+  const pend=DB.tasks.filter(t=>!t.done);
+  const lines = pend.length
+    ? pend.map(t=>'• '+t.title+(t.due?' ('+fmtDue(t.due)+')':'')).join('\n')
+    : 'ما عندك مهام معلقة';
+  addInbox(head+'\n'+lines);
+  toast(head);
+}
+function checkSched(){
+  if(!DB) return;
+  const now=new Date(), hm=hhmm(now), td=todayStr();
+  if(DB.sched.morning===hm && DB.last.morning!==td){
+    DB.last.morning=td; scheduleSave(); summary('☀️ صباح الخير، مهامك:');
+  }
+  if(DB.sched.evening===hm && DB.last.evening!==td){
+    DB.last.evening=td; scheduleSave(); summary('🌙 ملخص المساء:');
+  }
+}
+function startTimers(){
+  if(timersStarted) return;
+  timersStarted=true;
+  setInterval(checkTasks, 20000);
+  setInterval(checkSched, 30000);
+  checkTasks(); checkSched();
+}
+
+/* ---------- Init ---------- */
+function initApp(){
+  newConv();
+  renderAll();
+  startTimers();
+}
+
+/* ---------- Settings ---------- */
+function openSet(){
+  $('provider').value=DB.cfg.provider;
+  $('key').value=DB.cfg.key;
+  $('url').value=DB.cfg.url;
+  $('model').value=DB.cfg.model;
+  $('mor').value=DB.sched.morning;
+  $('eve').value=DB.sched.evening;
+  $('modal').classList.remove('hidden');
+}
+function saveSet(){
+  DB.cfg={provider:$('provider').value, key:$('key').value.trim(), url:$('url').value.trim(), model:$('model').value.trim()};
+  DB.sched.morning=$('mor').value;
+  DB.sched.evening=$('eve').value;
+  scheduleSave();
+  $('modal').classList.add('hidden');
+  toast('تم الحفظ ✅');
+}
+
+/* ---------- Events ---------- */
+$('loginBtn').onclick=()=>doAuth('login');
+$('regBtn').onclick=()=>doAuth('reg');
+$('forgotBtn').onclick=forgot;
+$('pass').addEventListener('keydown', e=>{ if(e.key==='Enter') doAuth('login'); });
+
+$('menuBtn').onclick=()=>$('side').classList.toggle('open');
+$('inboxBtn').onclick=()=>$('side').classList.add('open');
+$('setBtn').onclick=openSet;
+$('closeSet').onclick=()=>$('modal').classList.add('hidden');
+$('saveSet').onclick=saveSet;
+$('provider').onchange=()=>{
+  const p=PROV[$('provider').value];
+  if(p.url){ $('url').value=p.url; $('model').value=p.model; }
+};
+
+$('newChat').onclick=()=>{ newConv(); renderAll(); closeSide(); };
+$('sendBtn').onclick=send;
+$('input').addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+});
+
+on($('tasks'), t=>{
+  const task=DB.tasks.find(x=>x.id===t.dataset.id);
+  if(!task) return;
+  if(t.dataset.act==='done') task.done=!task.done;
+  if(t.dataset.act==='del') DB.tasks=DB.tasks.filter(x=>x.id!==task.id);
+  scheduleSave(); renderTasks();
+});
+on($('convs'), t=>{ curConv=t.dataset.conv; renderAll(); closeSide(); });
+on($('inboxList'), t=>{
+  const x=DB.inbox.find(i=>i.id===t.dataset.inbox);
+  if(x){ x.read=true; scheduleSave(); renderInbox(); }
+});
+
+$('logoutBtn').onclick=async()=>{
+  clearTimeout(saveTimer);
+  await pushCloud();
+  await signOut(auth);
+  location.reload();
+};
+</script>
+</body>
+</html>
