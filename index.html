@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#0f1420">
+<link rel="manifest" href="manifest.json">
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}</script>
 <title>Friend Helper</title>
 <style>
 :root{--bg:#0f1420;--panel:#171e2e;--panel2:#1f2739;--text:#e8ecf4;--muted:#8a94a8;--accent:#5b8cff;--danger:#ff5b6e;--ok:#3ecf8e;--border:#2a3349}
@@ -156,7 +158,7 @@ const db = getFirestore(fbApp);
    ضع المفتاح بين علامتي التنصيص في سطر key فقط. */
 const AI = {
   url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-  key: "PUT_YOUR_KEY_HERE",
+  key: "AQ.Ab8RN6KIbF5dh6QIH9t6C_WfWI91L8ExG2PWesZ6tfO20ICi1A",
   model: "gemini-3.5-flash-lite"
 };
 
