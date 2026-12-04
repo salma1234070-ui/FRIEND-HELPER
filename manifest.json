@@ -1,9 +1,12 @@
 {
   "name": "Friend Helper",
   "short_name": "Friend Helper",
+  "description": "مساعد شخصي عربي: مهام وتذكيرات ومحادثة ذكية",
+  "id": "/FRIEND-HELPER/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0f1420",
   "theme_color": "#0f1420",
   "lang": "ar",
