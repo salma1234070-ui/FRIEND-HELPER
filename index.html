@@ -462,4 +462,257 @@ async function callAI(q, hist, onChunk){
       const j=await r.json().catch(()=>({}));
       const em=String((j.error && (j.error.message || j.error)) || ('HTTP '+r.status));
       const m=em.match(/gemini-[\w.\-]+/);
-      if(attempt===0 && m && m[0]!==model && /not found|no longer|not 
+      if(attempt===0 && m && m[0]!==model && /not found|no longer|not supported|unavailable|404/i.test(em)){
+        model=m[0]; continue;
+      }
+      throw new Error(em);
+    }
+    return await readStream(r, onChunk);
+  }
+}
+
+async function send(text){
+  text=(typeof text==='string' ? text : $('input').value).trim();
+  if(!text) return;
+  $('input').value='';
+  addMsg('user', text);
+  askNotif();
+
+  if(!/[?؟]\s*$/.test(text)){
+    const p=parseTask(text);
+    if(p){
+      addTask(p);
+      let msg = p.due
+        ? `تمام ✅ سجلت المهمة: "${p.title}"\n⏰ الموعد: ${fmtDue(p.due)}`
+        : `تمام ✅ سجلت المهمة: "${p.title}" (بدون وقت)`;
+      if(p.due && p.rec) msg += `\n🔁 تتكرر ${p.rec==='daily'?'كل يوم':'كل أسبوع'}`;
+      addMsg('bot', msg);
+      return;
+    }
+  }
+
+  const c=conv();
+  const ph={role:'bot', text:'⏳ أفكر...', t:Date.now()};
+  c.msgs.push(ph); renderChat();
+  const hist=c.msgs.slice(-14,-2);
+  try{
+    ph.text='';
+    ph.text=await callAI(text, hist, t=>{ ph.text=t; renderChat(); });
+  }catch(e){
+    ph.text='⚠️ '+e.message;
+  }
+  scheduleSave(); renderChat(); renderConvs();
+}
+
+/* ===== الصوت ===== */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function startVoice(){
+  if(!SR){ toast('المتصفح ما يدعم الصوت'); return; }
+  const rec=new SR();
+  rec.lang='ar-SA'; rec.interimResults=false;
+  rec.onresult=e=>{ $('input').value=e.results[0][0].transcript; $('input').focus(); };
+  rec.onerror=()=>toast('ما قدرت أسمعك، حاول مرة ثانية');
+  rec.start();
+  toast('🎤 تكلم الحين...');
+}
+
+/* ===== العرض ===== */
+function renderChat(){
+  const c=conv();
+  if(!c){ $('chat').innerHTML=''; return; }
+  let h=c.msgs.map((m,i)=> m.role==='user'
+    ? `<div class="msg user">${esc(m.text)}</div>`
+    : `<div class="msg bot">${md(m.text)}</div><div class="acts"><button class="ghost" data-a="copy" data-i="${i}">📋 نسخ</button><button class="ghost" data-a="speak" data-i="${i}">🔊 استماع</button><button class="ghost" data-a="share" data-i="${i}">↗️ مشاركة</button></div>`
+  ).join('');
+  if(c.msgs.length<=1){
+    h+=`<div class="chips">${SUGG.map(s=>`<button class="ghost chip" data-chip="1" data-c="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
+  }
+  $('chat').innerHTML=h;
+  $('main').scrollTop=$('main').scrollHeight;
+}
+function renderTasks(){
+  if(!DB) return;
+  $('tasks').innerHTML = DB.tasks.length
+    ? DB.tasks.map(t=>`<div class="item ${t.done?'done':''}"><span class="txt">${esc(t.title)}${t.due?'<br><small class="muted">'+fmtDue(t.due)+(t.rec?' · 🔁 '+(t.rec==='daily'?'يومي':'أسبوعي'):'')+'</small>':''}</span><div class="btns"><button class="ghost" data-act="done" data-id="${t.id}">${t.done?'↩️':'✅'}</button>${t.due&&!t.done?`<button class="ghost" data-act="snooze" data-id="${t.id}">⏰10د</button>`:''}<button class="danger" data-act="del" data-id="${t.id}">🗑️</button></div></div>`).join('')
+    : '<div class="muted">ما فيه مهام</div>';
+}
+function renderConvs(){
+  if(!DB) return;
+  $('convs').innerHTML = DB.convs.length
+    ? DB.convs.map(c=>`<div class="item ${c.id===curConv?'unread':''}"><span class="txt" data-act="open" data-id="${c.id}">${esc(c.title)}</span><div class="btns"><button class="danger" data-act="cdel" data-id="${c.id}">🗑️</button></div></div>`).join('')
+    : '<div class="muted">لا توجد محادثات</div>';
+}
+function renderInbox(){
+  if(!DB) return;
+  const unread=DB.inbox.filter(x=>!x.read).length;
+  $('unread').textContent=unread;
+  $('unread').classList.toggle('hidden', !unread);
+  $('inboxList').innerHTML = DB.inbox.length
+    ? DB.inbox.slice(0,30).map(x=>`<div class="item ${x.read?'':'unread'}"><span class="txt" data-act="read" data-id="${x.id}">${esc(x.text).replace(/\n/g,'<br>')}<br><small class="muted">${new Date(x.t).toLocaleString('ar-SA',{hour:'2-digit',minute:'2-digit'})}</small></span></div>`).join('')
+    : '<div class="muted">الوارد فاضي</div>';
+}
+function renderAll(){ renderChat(); renderConvs(); renderTasks(); renderInbox(); }
+
+/* ===== التذكيرات والملخصات ===== */
+function checkTasks(){
+  if(!DB) return;
+  const now=Date.now(); let ch=false;
+  DB.tasks.forEach(t=>{
+    if(!t.done && !t.alerted && t.due && new Date(t.due).getTime()<=now){
+      t.alerted=true; ch=true;
+      beep(); toast('⏰ '+t.title);
+      notify('Friend Helper ⏰', t.title);
+      addInbox('⏰ حان وقت: '+t.title);
+      if(t.rec){ t.due=nextDue(t.due, t.rec); t.alerted=false; }
+    }
+  });
+  if(ch){ scheduleSave(); renderTasks(); }
+}
+function summary(head){
+  const pend=DB.tasks.filter(t=>!t.done);
+  const lines = pend.length
+    ? pend.map(t=>'• '+t.title+(t.due?' ('+fmtDue(t.due)+')':'')).join('\n')
+    : 'ما عندك مهام معلقة';
+  addInbox(head+'\n'+lines);
+  toast(head);
+}
+function checkSched(){
+  if(!DB) return;
+  const now=new Date(), hm=hhmm(now), td=todayStr();
+  if(DB.sched.morning===hm && DB.last.morning!==td){
+    DB.last.morning=td; scheduleSave(); summary('☀️ صباح الخير، مهامك:');
+  }
+  if(DB.sched.evening===hm && DB.last.evening!==td){
+    DB.last.evening=td; scheduleSave(); summary('🌙 ملخص المساء:');
+  }
+}
+function startTimers(){
+  if(timersStarted) return;
+  timersStarted=true;
+  setInterval(checkTasks, 20000);
+  setInterval(checkSched, 30000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkTasks(); });
+  checkTasks(); checkSched();
+}
+
+/* ===== النسخ الاحتياطي ===== */
+function exportData(){
+  const data={app:'friend-helper', user:user.email, date:new Date().toISOString(),
+    tasks:DB.tasks, convs:DB.convs, inbox:DB.inbox, sched:DB.sched};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`friend-helper-${(user.email||'user').split('@')[0]}-${todayStr()}.json`;
+  a.click();
+}
+async function importData(file){
+  try{
+    const d=JSON.parse(await file.text());
+    if(Array.isArray(d.tasks)) DB.tasks=d.tasks;
+    if(Array.isArray(d.convs)) DB.convs=d.convs;
+    if(Array.isArray(d.inbox)) DB.inbox=d.inbox;
+    if(d.sched) DB.sched={...DB.sched, ...d.sched};
+    ensureConv();
+    scheduleSave(); renderAll();
+    toast('تم الاستيراد ✅');
+  }catch(e){ toast('الملف غير صالح'); }
+}
+
+/* ===== الإعدادات ===== */
+function openSet(){
+  $('mor').value=DB.sched.morning;
+  $('eve').value=DB.sched.evening;
+  $('theme').value=document.body.classList.contains('light') ? 'light' : 'dark';
+  $('modal').classList.remove('hidden');
+}
+function saveSet(){
+  DB.sched.morning=$('mor').value;
+  DB.sched.evening=$('eve').value;
+  const th=$('theme').value;
+  document.body.classList.toggle('light', th==='light');
+  localStorage.setItem('nb_theme', th);
+  scheduleSave();
+  $('modal').classList.add('hidden');
+  toast('تم الحفظ ✅');
+}
+
+/* ===== البداية ===== */
+function initApp(){
+  newConv();
+  renderAll();
+  startTimers();
+}
+
+/* ===== الأحداث ===== */
+$('loginBtn').onclick=()=>doAuth('login');
+$('regBtn').onclick=()=>doAuth('reg');
+$('forgotBtn').onclick=forgot;
+$('pass').addEventListener('keydown', e=>{ if(e.key==='Enter') doAuth('login'); });
+
+$('menuBtn').onclick=()=>$('side').classList.toggle('open');
+$('inboxBtn').onclick=()=>$('side').classList.add('open');
+$('setBtn').onclick=openSet;
+$('closeSet').onclick=()=>$('modal').classList.add('hidden');
+$('saveSet').onclick=saveSet;
+$('exportBtn').onclick=exportData;
+$('importBtn').onclick=()=>$('impFile').click();
+$('impFile').onchange=e=>{ if(e.target.files[0]) importData(e.target.files[0]); e.target.value=''; };
+
+$('newChat').onclick=()=>{ newConv(); renderAll(); closeSide(); };
+$('clearInbox').onclick=()=>{ if(!DB) return; DB.inbox=[]; scheduleSave(); renderInbox(); };
+$('sendBtn').onclick=()=>send();
+$('input').addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+});
+$('micBtn').onclick=startVoice;
+
+$('side').addEventListener('click', e=>{
+  if(!DB) return;
+  const b=e.target.closest('[data-act]'); if(!b) return;
+  const id=b.dataset.id, act=b.dataset.act;
+  if(act==='done'){
+    const t=DB.tasks.find(x=>x.id===id); if(t) t.done=!t.done;
+  }
+  else if(act==='del'){
+    DB.tasks=DB.tasks.filter(x=>x.id!==id);
+  }
+  else if(act==='snooze'){
+    const t=DB.tasks.find(x=>x.id===id);
+    if(t){ t.due=new Date(Date.now()+10*60000).toISOString(); t.alerted=false; toast('⏰ تأجلت 10 دقايق'); }
+  }
+  else if(act==='open'){
+    curConv=id; closeSide();
+  }
+  else if(act==='cdel'){
+    DB.convs=DB.convs.filter(c=>c.id!==id);
+    if(curConv===id) curConv=null;
+    ensureConv(); closeSide();
+  }
+  else if(act==='read'){
+    const x=DB.inbox.find(i=>i.id===id); if(x) x.read=true;
+  }
+  else return;
+  scheduleSave(); renderAll();
+});
+
+$('chat').addEventListener('click', e=>{
+  const chip=e.target.closest('[data-chip]');
+  if(chip){ send(chip.dataset.c); return; }
+  const b=e.target.closest('[data-a]'); if(!b) return;
+  const c=conv(); const m=c && c.msgs[+b.dataset.i];
+  if(!m) return;
+  const a=b.dataset.a;
+  if(a==='copy') copyText(m.text);
+  else if(a==='speak') speak(m.text);
+  else if(a==='share') shareText(m.text);
+});
+
+$('logoutBtn').onclick=async()=>{
+  clearTimeout(saveTimer);
+  await pushCloud();
+  await signOut(auth);
+  location.reload();
+};
+</script>
+</body>
+</html>
